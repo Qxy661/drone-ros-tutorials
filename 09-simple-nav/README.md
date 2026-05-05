@@ -2,96 +2,75 @@
 
 ## 目标
 
-实现一个简单的航点导航系统。
+实现 MAVROS 航点导航，控制无人机按顺序飞到多个目标点。
 
 ## 学到什么
 
-- 航点导航的概念
-- 如何控制无人机移动到目标点
-- 状态机的设计
+- MAVROS 与 PX4 的通信
+- 航点导航的状态机设计
+- Offboard 模式和位置控制
 
-## 代码
+## 源码
 
-```python
-import rclpy
-from rclpy.node import Node
-from geometry_msgs.msg import PoseStamped
-from mavros_msgs.srv import CommandBool, SetMode
-import math
+- `tutorials_09_nav/simple_navigator.py` - 导航节点
+- `tutorials_09_nav/launch/nav_test.launch.py` - Launch 文件
 
-class SimpleNavigator(Node):
-    def __init__(self):
-        super().__init__('simple_navigator')
+## 前置要求
 
-        # 航点列表
-        self.waypoints = [
-            (0, 0, 3),
-            (5, 0, 3),
-            (5, 5, 3),
-            (0, 5, 3),
-            (0, 0, 3),
-        ]
-        self.current_wp = 0
-
-        # 位置发布
-        self.pos_pub = self.create_publisher(
-            PoseStamped, '/mavros/setpoint_position/local', 10)
-
-        # 服务客户端
-        self.arming_client = self.create_client(
-            CommandBool, '/mavros/cmd/arming')
-        self.set_mode_client = self.create_client(
-            SetMode, '/mavros/set_mode')
-
-        # 定时器
-        self.timer = self.create_timer(0.5, self.navigate)
-
-    def navigate(self):
-        if self.current_wp >= len(self.waypoints):
-            self.get_logger().info('All waypoints reached!')
-            return
-
-        # 当前航点
-        wp = self.waypoints[self.current_wp]
-
-        # 发布位置
-        msg = PoseStamped()
-        msg.header.frame_id = 'map'
-        msg.pose.position.x = float(wp[0])
-        msg.pose.position.y = float(wp[1])
-        msg.pose.position.z = float(wp[2])
-        self.pos_pub.publish(msg)
-
-        self.get_logger().info(
-            f'Going to waypoint {self.current_wp}: {wp}')
-
-        # 简单判断到达 (实际需要检查位置反馈)
-        # 这里用定时切换
-        self.current_wp += 1
-
-def main(args=None):
-    rclpy.init(args=args)
-    node = SimpleNavigator()
-    rclpy.spin(node)
-    node.destroy_node()
-    rclpy.shutdown()
-```
-
-## 测试 (仿真)
+需要 PX4 SITL 仿真环境:
 
 ```bash
+# 安装 PX4 (如果未安装)
+git clone https://github.com/PX4/PX4-Autopilot.git --recursive
+cd PX4-Autopilot
+bash Tools/setup/ubuntu.sh
+
+# 安装 MAVROS
+sudo apt install ros-humble-mavros ros-humble-mavros-extras
+```
+
+## 编译运行
+
+```bash
+cd ~/tutorials_ws
+colcon build --packages-select tutorials_09_nav
+source install/setup.bash
+
 # 终端1: PX4 SITL
-cd ~/PX4-Autopilot && make px4_sitl_default gazebo
+cd ~/PX4-Autopilot
+make px4_sitl gz_x500
 
 # 终端2: MAVROS
 ros2 launch mavros px4.launch.py fcu_url:=udp://14540@14556
 
 # 终端3: 导航
-ros2 run tutorials simple_navigator
+ros2 launch tutorials_09_nav nav_test.launch.py
 ```
+
+## 预期输出
+
+```
+[INFO] [simple_navigator]: Waiting for FCU connection...
+[INFO] [simple_navigator]: FCU connected, arming...
+[INFO] [simple_navigator]: Armed, setting OFFBOARD mode
+[INFO] [simple_navigator]: Taking off to 3.0m
+[INFO] [simple_navigator]: Reached altitude, navigating waypoints
+[INFO] [simple_navigator]: Going to waypoint 1: (5, 0, 3)
+[INFO] [simple_navigator]: Reached waypoint 1
+[INFO] [simple_navigator]: Going to waypoint 2: (5, 5, 3)
+...
+[INFO] [simple_navigator]: All waypoints reached, landing
+```
+
+## 代码说明
+
+- 状态机: CONNECTED -> ARMED -> OFFBOARD -> TAKEOFF -> NAVIGATE -> LAND
+- 订阅 `/mavros/state` 和 `/mavros/local_position/pose`
+- 发布位置命令到 `/mavros/setpoint_position/local`
+- 到达航点判断: 水平距离 < 0.5m
 
 ## 思考题
 
-1. 如何判断无人机是否到达航点？
-2. 如果中间有障碍物怎么办？
-3. 如何优化航点顺序？
+1. 为什么需要先发送 setpoint 再切换 OFFBOARD 模式？
+2. 如何判断无人机是否到达航点？
+3. 如果中间有障碍物怎么办？

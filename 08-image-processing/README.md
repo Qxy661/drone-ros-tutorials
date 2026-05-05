@@ -2,69 +2,51 @@
 
 ## 目标
 
-用 OpenCV 处理摄像头图像。
+用 OpenCV 处理摄像头图像，学习 ROS2 与视觉的集成。
 
 ## 学到什么
 
-- 如何在 ROS2 中使用 OpenCV
-- cv_bridge 的用法
-- 基本图像处理
+- cv_bridge 转换 ROS Image 和 OpenCV 图像
+- 边缘检测 (Canny)
+- 彩色图像处理 (HSV 颜色空间)
 
-## 代码
+## 源码
 
-```python
-import rclpy
-from rclpy.node import Node
-from sensor_msgs.msg import Image
-from cv_bridge import CvBridge
-import cv2
+- `tutorials_08_image/image_processor.py` - 图像处理节点
 
-class ImageProcessor(Node):
-    def __init__(self):
-        super().__init__('image_processor')
-        self.bridge = CvBridge()
-
-        # 订阅摄像头
-        self.sub = self.create_subscription(
-            Image, '/camera/image_raw', self.image_callback, 10)
-
-        # 发布处理后的图像
-        self.pub = self.create_publisher(
-            Image, '/camera/processed', 10)
-
-        self.get_logger().info('Image processor started')
-
-    def image_callback(self, msg):
-        # ROS Image -> OpenCV
-        cv_image = self.bridge.imgmsg_to_cv2(msg, 'bgr8')
-
-        # 处理: 转灰度 + 边缘检测
-        gray = cv2.cvtColor(cv_image, cv2.COLOR_BGR2GRAY)
-        edges = cv2.Canny(gray, 100, 200)
-
-        # OpenCV -> ROS Image
-        result = self.bridge.cv2_to_imgmsg(edges, 'mono8')
-        self.pub.publish(result)
-
-def main(args=None):
-    rclpy.init(args=args)
-    node = ImageProcessor()
-    rclpy.spin(node)
-    node.destroy_node()
-    rclpy.shutdown()
-```
-
-## 测试
+## 编译运行
 
 ```bash
-# 启动摄像头 (USB 摄像头)
-ros2 run usb_cam usb_cam_node_exe
+cd ~/tutorials_ws
+colcon build --packages-select tutorials_08_image
+source install/setup.bash
 
-# 运行图像处理
-ros2 run tutorials image_processor
+# 运行图像处理 (需要摄像头或图像话题)
+ros2 run tutorials_08_image image_processor
 
-# 查看结果
+# 用 rqt 查看结果
 ros2 run rqt_image_view rqt_image_view /camera/processed
+```
+
+## 预期输出
+
+```
+[INFO] [image_processor]: Image processor started
+[INFO] [image_processor]: Processed frame: 640x480
+```
+
+## 代码说明
+
+- 订阅 `/camera/image_raw` 话题
+- 使用 `cv_bridge` 将 ROS Image 转为 OpenCV 格式
+- 处理: 灰度转换 + Canny 边缘检测
+- 发布处理后的图像到 `/camera/processed`
+
+## 测试 (无摄像头)
+
+```bash
+# 用 ROS2 的 image_tools 包生成测试图像
+ros2 run image_tools cam2image --ros-args -p frequency:=10.0
 ```
 
 ## 思考题

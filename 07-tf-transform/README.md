@@ -8,61 +8,44 @@
 
 - 什么是坐标变换
 - 如何发布和监听 TF
-- 坐标系的关系
+- 四元数表示旋转
 
-## 代码
+## 源码
 
-```python
-import rclpy
-from rclpy.node import Node
-from geometry_msgs.msg import TransformStamped
-from tf2_ros import TransformBroadcaster
-import math
+- `tutorials_07_tf/tf_broadcaster.py` - TF 广播节点
 
-class TFBroadcaster(Node):
-    def __init__(self):
-        super().__init__('tf_broadcaster')
-        self.br = TransformBroadcaster(self)
-        self.timer = self.create_timer(0.1, self.broadcast_tf)
-        self.t = 0.0
-
-    def broadcast_tf(self):
-        t = TransformStamped()
-        t.header.stamp = self.get_clock().now().to_msg()
-        t.header.frame_id = 'world'
-        t.child_frame_id = 'robot'
-
-        # 机器人在世界坐标系中的位置
-        t.transform.translation.x = math.cos(self.t) * 2.0
-        t.transform.translation.y = math.sin(self.t) * 2.0
-        t.transform.translation.z = 0.0
-
-        # 朝向 (四元数)
-        t.transform.rotation.w = 1.0
-
-        self.br.sendTransform(t)
-        self.t += 0.05
-
-def main(args=None):
-    rclpy.init(args=args)
-    node = TFBroadcaster()
-    rclpy.spin(node)
-    node.destroy_node()
-    rclpy.shutdown()
-```
-
-## 测试
+## 编译运行
 
 ```bash
-# 运行
-ros2 run tutorials tf_broadcaster
+cd ~/tutorials_ws
+colcon build --packages-select tutorials_07_tf
+source install/setup.bash
 
-# 查看 TF
+# 运行 TF 广播
+ros2 run tutorials_07_tf tf_broadcaster
+
+# 另一个终端查看 TF
 ros2 run tf2_ros tf2_echo world robot
 
 # 用 rviz2 可视化
 rviz2
 ```
+
+## 预期输出
+
+**tf2_echo:**
+```
+At time 0.500
+- Translation: [2.000, 0.000, 0.000]
+- Rotation: [0.000, 0.000, 0.000, 1.000]
+```
+
+## 代码说明
+
+- 机器人沿圆形路径运动 (半径 2m)
+- 发布 `world -> robot` 坐标变换
+- 使用 `TransformBroadcaster` 广播 TF
+- 机器人朝向切线方向 (使用四元数)
 
 ## 思考题
 

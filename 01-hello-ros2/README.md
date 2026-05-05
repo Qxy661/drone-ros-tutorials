@@ -10,64 +10,17 @@
 - 如何创建一个 Python 节点
 - 如何编译和运行
 
-## 步骤
+## 源码
 
-### 1. 创建包
+- `tutorials_01_hello/hello_node.py` - Hello World 节点
 
-```bash
-cd ~/ros2_ws/src
-ros2 pkg create --build-type ament_python hello_ros2 --dependencies rclpy
-```
-
-### 2. 编写节点
-
-编辑 `hello_ros2/hello_ros2/hello_node.py`:
-
-```python
-import rclpy
-from rclpy.node import Node
-
-class HelloNode(Node):
-    def __init__(self):
-        super().__init__('hello_node')
-        self.get_logger().info('Hello ROS2! I am a node.')
-        self.timer = self.create_timer(1.0, self.timer_callback)
-        self.count = 0
-
-    def timer_callback(self):
-        self.count += 1
-        self.get_logger().info(f'Hello #{self.count}')
-
-def main(args=None):
-    rclpy.init(args=args)
-    node = HelloNode()
-    rclpy.spin(node)
-    node.destroy_node()
-    rclpy.shutdown()
-
-if __name__ == '__main__':
-    main()
-```
-
-### 3. 注册节点
-
-编辑 `setup.py`:
-
-```python
-entry_points={
-    'console_scripts': [
-        'hello_node = hello_ros2.hello_node:main',
-    ],
-},
-```
-
-### 4. 编译运行
+## 编译运行
 
 ```bash
-cd ~/ros2_ws
-colcon build --packages-select hello_ros2
+cd ~/tutorials_ws
+colcon build --packages-select tutorials_01_hello
 source install/setup.bash
-ros2 run hello_ros2 hello_node
+ros2 run tutorials_01_hello hello_node
 ```
 
 ## 预期输出
@@ -78,6 +31,13 @@ ros2 run hello_ros2 hello_node
 [INFO] [hello_node]: Hello #2
 ...
 ```
+
+## 代码说明
+
+`HelloNode` 继承自 `rclpy.node.Node`:
+- 构造函数中创建 1 秒定时器
+- 定时回调中递增计数器并打印日志
+- `rclpy.spin()` 驱动节点事件循环
 
 ## 思考题
 

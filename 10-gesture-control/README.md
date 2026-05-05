@@ -2,109 +2,85 @@
 
 ## 目标
 
-用手势控制无人机，综合运用前面学到的知识。
+用手势控制无人机，综合运用前面学到的所有知识。
 
 ## 学到什么
 
 - MediaPipe 手势识别
-- 手势到命令的映射
-- 完整的控制系统
+- 手势到无人机命令的映射
+- 完整的控制系统架构
 
-## 代码
+## 源码
 
-```python
-import rclpy
-from rclpy.node import Node
-from std_msgs.msg import String
-import mediapipe as mp
-import cv2
+- `tutorials_10_gesture/gesture_detector.py` - 手势识别节点
+- `tutorials_10_gesture/gesture_commander.py` - 手势控制节点
 
-class GestureControl(Node):
-    def __init__(self):
-        super().__init__('gesture_control')
-
-        # MediaPipe
-        self.mp_hands = mp.solutions.hands
-        self.hands = self.mp_hands.Hands(
-            max_num_hands=1,
-            min_detection_confidence=0.7)
-
-        # 发布手势
-        self.pub = self.create_publisher(String, '/gesture', 10)
-
-        # 打开摄像头
-        self.cap = cv2.VideoCapture(0)
-        self.timer = self.create_timer(0.1, self.detect_gesture)
-
-        self.get_logger().info('Gesture control started')
-
-    def detect_gesture(self):
-        ret, frame = self.cap.read()
-        if not ret:
-            return
-
-        # MediaPipe 处理
-        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        results = self.hands.process(rgb)
-
-        if results.multi_hand_landmarks:
-            hand = results.multi_hand_landmarks[0]
-            gesture = self.classify_gesture(hand)
-
-            if gesture:
-                msg = String()
-                msg.data = gesture
-                self.pub.publish(msg)
-                self.get_logger().info(f'Gesture: {gesture}')
-
-    def classify_gesture(self, hand):
-        # 简化版: 检测手指是否伸直
-        landmarks = hand.landmark
-        fingers = []
-
-        # 拇指
-        if landmarks[4].x < landmarks[3].x:
-            fingers.append(1)
-        else:
-            fingers.append(0)
-
-        # 其他手指
-        for tip in [8, 12, 16, 20]:
-            if landmarks[tip].y < landmarks[tip-2].y:
-                fingers.append(1)
-            else:
-                fingers.append(0)
-
-        # 判断手势
-        if sum(fingers) == 5:
-            return 'open_palm'  # 张开手掌 -> 起飞
-        elif sum(fingers) == 0:
-            return 'fist'       # 握拳 -> 降落
-        elif fingers == [1, 0, 0, 0, 0]:
-            return 'thumbs_up'  # 竖拇指 -> 前进
-        else:
-            return None
-
-def main(args=None):
-    rclpy.init(args=args)
-    node = GestureControl()
-    rclpy.spin(node)
-    node.destroy_node()
-    rclpy.shutdown()
-```
-
-## 测试
+## 前置要求
 
 ```bash
-# 运行
-ros2 run tutorials gesture_control
+# 安装 MediaPipe 和 OpenCV
+pip install mediapipe opencv-python
 
-# 监听手势
-ros2 topic echo /gesture
+# 需要 PX4 SITL + MAVROS (同项目 09)
 ```
+
+## 编译运行
+
+```bash
+cd ~/tutorials_ws
+colcon build --packages-select tutorials_10_gesture
+source install/setup.bash
+
+# 终端1: PX4 SITL (同项目 09)
+# 终端2: MAVROS (同项目 09)
+
+# 终端3: 手势识别
+ros2 run tutorials_10_gesture gesture_detector
+
+# 终端4: 手势控制
+ros2 run tutorials_10_gesture gesture_commander
+```
+
+## 预期输出
+
+**gesture_detector:**
+```
+[INFO] [gesture_detector]: Gesture detector started
+[INFO] [gesture_detector]: Detected: open_palm (confidence: 0.95)
+[INFO] [gesture_detector]: Detected: thumbs_up (confidence: 0.88)
+```
+
+**gesture_commander:**
+```
+[INFO] [gesture_commander]: Received gesture: open_palm -> TAKEOFF
+[INFO] [gesture_commander]: Taking off...
+[INFO] [gesture_commander]: Received gesture: thumbs_up -> MOVE_FORWARD
+[INFO] [gesture_commander]: Moving forward at 0.5 m/s
+```
+
+## 手势映射
+
+| 手势 | 动作 | 说明 |
+|------|------|------|
+| Open Palm | 起飞 | 张开手掌 -> 解锁并起飞 |
+| Fist | 降落 | 握拳 -> 缓慢降落 |
+| Thumbs Up | 前进 | 竖拇指 -> 向前飞 |
+| Peace | 悬停 | 比耶 -> 保持当前位置 |
+
+## 代码说明
+
+**gesture_detector:**
+- 打开摄像头，MediaPipe 检测手部 21 个关键点
+- 根据手指伸直/弯曲判断手势
+- 发布手势名称到 `/gesture` 话题
+
+**gesture_commander:**
+- 订阅 `/gesture` 话题
+- 状态机管理: IDLE -> TAKING_OFF -> FLYING -> LANDING
+- 根据手势发布 MAVROS 速度/位置命令
 
 ## 思考题
 
 1. 如何提高手势识别的准确率？
-2. 如何处理误触发？
-3. 如何将手势映射到无人机控制？
+2. 如何处理误触发？(比如挥手时误识别)
+3. 如何将手势映射到更复杂的飞行动作？

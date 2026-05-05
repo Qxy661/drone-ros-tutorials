@@ -2,99 +2,67 @@
 
 ## 目标
 
-创建发布者和订阅者，理解话题通信。
+实现 ROS2 的发布-订阅通信模式。
 
 ## 学到什么
 
-- 如何发布消息到话题
-- 如何从话题订阅消息
-- 消息类型是什么
+- Publisher 发布消息到话题
+- Subscriber 订阅话题接收消息
+- 消息类型和 QoS 设置
 
-## 步骤
+## 源码
 
-### 1. 创建包
+- `tutorials_02_pubsub/talker.py` - 发布者节点
+- `tutorials_02_pubsub/listener.py` - 订阅者节点
 
-```bash
-cd ~/ros2_ws/src
-ros2 pkg create --build-type ament_python pub_sub_demo --dependencies rclpy std_msgs
-```
-
-### 2. 编写发布者
-
-`pub_sub_demo/pub_sub_demo/talker.py`:
-
-```python
-import rclpy
-from rclpy.node import Node
-from std_msgs.msg import String
-
-class Talker(Node):
-    def __init__(self):
-        super().__init__('talker')
-        self.pub = self.create_publisher(String, '/chatter', 10)
-        self.timer = self.create_timer(0.5, self.publish_msg)
-        self.count = 0
-
-    def publish_msg(self):
-        msg = String()
-        msg.data = f'Hello from talker #{self.count}'
-        self.pub.publish(msg)
-        self.get_logger().info(f'Published: {msg.data}')
-        self.count += 1
-
-def main(args=None):
-    rclpy.init(args=args)
-    node = Talker()
-    rclpy.spin(node)
-    node.destroy_node()
-    rclpy.shutdown()
-```
-
-### 3. 编写订阅者
-
-`pub_sub_demo/pub_sub_demo/listener.py`:
-
-```python
-import rclpy
-from rclpy.node import Node
-from std_msgs.msg import String
-
-class Listener(Node):
-    def __init__(self):
-        super().__init__('listener')
-        self.sub = self.create_subscription(
-            String, '/chatter', self.callback, 10)
-
-    def callback(self, msg):
-        self.get_logger().info(f'Received: {msg.data}')
-
-def main(args=None):
-    rclpy.init(args=args)
-    node = Listener()
-    rclpy.spin(node)
-    node.destroy_node()
-    rclpy.shutdown()
-```
-
-### 4. 注册节点
-
-```python
-entry_points={
-    'console_scripts': [
-        'talker = pub_sub_demo.talker:main',
-        'listener = pub_sub_demo.listener:main',
-    ],
-},
-```
-
-### 5. 运行
+## 编译运行
 
 ```bash
+cd ~/tutorials_ws
+colcon build --packages-select tutorials_02_pubsub
+source install/setup.bash
+
 # 终端1: 发布者
-ros2 run pub_sub_demo talker
+ros2 run tutorials_02_pubsub talker
 
 # 终端2: 订阅者
-ros2 run pub_sub_demo listener
+ros2 run tutorials_02_pubsub listener
+```
+
+## 预期输出
+
+**Talker:**
+```
+[INFO] [talker]: Publishing: 'Hello ROS2 #1'
+[INFO] [talker]: Publishing: 'Hello ROS2 #2'
+```
+
+**Listener:**
+```
+[INFO] [listener]: Received: 'Hello ROS2 #1'
+[INFO] [listener]: Received: 'Hello ROS2 #2'
+```
+
+## 代码说明
+
+- Talker 每 0.5 秒发布一条 String 消息到 `/chatter` 话题
+- Listener 订阅 `/chatter`，收到消息后打印
+- 使用 `std_msgs/msg/String` 消息类型
+
+## 调试命令
+
+```bash
+# 查看所有话题
+ros2 topic list
+
+# 查看话题信息
+ros2 topic info /chatter
+
+# 手动发布消息
+ros2 topic pub /chatter std_msgs/msg/String "data: 'test'"
+
+# 查看发布频率
+ros2 topic hz /chatter
 ```
 
 ## 思考题

@@ -2,97 +2,56 @@
 
 ## 目标
 
-实现一个 PID 控制器，控制模拟系统。
+实现 PID 控制器，控制模拟系统的输出。
 
 ## 学到什么
 
-- PID 的三个分量
-- 如何实现反馈控制
-- 如何调整 PID 参数
+- PID 的三个分量 (P/I/D)
+- 反馈控制的基本原理
+- 参数调整对系统响应的影响
 
-## 代码
+## 源码
 
-```python
-import rclpy
-from rclpy.node import Node
-from std_msgs.msg import Float64
+- `tutorials_06_pid/pid_node.py` - PID 控制器节点
 
-class PIDController(Node):
-    def __init__(self):
-        super().__init__('pid_controller')
-
-        # PID 参数
-        self.declare_parameter('kp', 1.0)
-        self.declare_parameter('ki', 0.0)
-        self.declare_parameter('kd', 0.0)
-        self.declare_parameter('target', 5.0)
-
-        # 状态
-        self.integral = 0.0
-        self.prev_error = 0.0
-        self.current_value = 0.0
-
-        # 订阅当前值
-        self.sub = self.create_subscription(
-            Float64, '/sensor/data', self.sensor_callback, 10)
-
-        # 发布控制量
-        self.pub = self.create_publisher(Float64, '/control/output', 10)
-
-        self.timer = self.create_timer(0.1, self.control_loop)
-
-    def sensor_callback(self, msg):
-        self.current_value = msg.data
-
-    def control_loop(self):
-        # 获取参数
-        kp = self.get_parameter('kp').value
-        ki = self.get_parameter('ki').value
-        kd = self.get_parameter('kd').value
-        target = self.get_parameter('target').value
-
-        # 计算误差
-        error = target - self.current_value
-
-        # PID
-        self.integral += error * 0.1
-        derivative = (error - self.prev_error) / 0.1
-        output = kp * error + ki * self.integral + kd * derivative
-        self.prev_error = error
-
-        # 发布
-        msg = Float64()
-        msg.data = output
-        self.pub.publish(msg)
-
-        self.get_logger().info(
-            f'target={target:.2f} current={self.current_value:.2f} '
-            f'error={error:.2f} output={output:.2f}')
-
-def main(args=None):
-    rclpy.init(args=args)
-    node = PIDController()
-    rclpy.spin(node)
-    node.destroy_node()
-    rclpy.shutdown()
-```
-
-## 测试
+## 编译运行
 
 ```bash
-# 终端1: 传感器模拟
-ros2 run tutorials sensor_sim
+cd ~/tutorials_ws
+colcon build --packages-select tutorials_06_pid
+source install/setup.bash
 
-# 终端2: PID 控制器
-ros2 run tutorials pid_controller
+# 运行 PID 控制器
+ros2 run tutorials_06_pid pid_node
 
 # 调参
 ros2 param set /pid_controller kp 2.0
 ros2 param set /pid_controller target 3.0
 ```
 
+## 预期输出
+
+```
+[INFO] [pid_controller]: target=5.00 current=0.00 error=5.00 output=5.00
+[INFO] [pid_controller]: target=5.00 current=2.34 error=2.66 output=2.66
+[INFO] [pid_controller]: target=5.00 current=4.12 error=0.88 output=0.88
+```
+
+## 代码说明
+
+- 订阅 `/sensor/data` 获取当前值
+- 计算 PID: `output = Kp*e + Ki*∫e + Kd*de/dt`
+- 发布控制量到 `/control/output`
+- 支持运行时调参
+
 ## 练习
 
-1. 只用 P 控制，观察响应
-2. 加 D，观察振荡减弱
-3. 加 I，观察稳态误差消除
+1. 只用 P 控制 (Ki=0, Kd=0)，观察响应
+2. 加 D (Kd=0.5)，观察振荡减弱
+3. 加 I (Ki=0.1)，观察稳态误差消除
+
+## 思考题
+
+1. 为什么 P 太大会导致振荡？
+2. 积分项的作用是什么？什么时候会出问题？
+3. 微分项为什么能减少超调？
